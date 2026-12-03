@@ -8,7 +8,7 @@ from conftest import fixture_bytes
 from test_auth import settings_with
 
 HTML = {"Content-Type": "text/html; charset=utf-8"}
-KEY = "a" * 40
+KEY = "0123456789abcdef" * 4
 BRAIN = "192.168.0.10"
 STRANGER = "192.168.0.99"
 FORBIDDEN_ROUTES = [("DELETE", "/api/items/1"), ("PATCH", "/api/items/1"), ("GET", "/api/export"), ("GET", "/api/items"),
@@ -115,7 +115,32 @@ def test_settings_take_a_key_with_its_address(monkeypatch, tmp_path):
 @pytest.mark.parametrize("values", [{"AGENT_KEY": "short", "AGENT_ALLOWED_FROM": BRAIN}, {"AGENT_KEY": KEY},
                                     {"AGENT_ALLOWED_FROM": BRAIN}, {"AGENT_KEY": KEY, "AGENT_ALLOWED_FROM": "not-an-address"},
                                     {"AGENT_KEY": KEY, "AGENT_ALLOWED_FROM": "8.8.0.0/16"},
-                                    {"AGENT_KEY": "a b" + "c" * 40, "AGENT_ALLOWED_FROM": BRAIN}])
+                                    {"AGENT_KEY": "a b" + "c" * 40, "AGENT_ALLOWED_FROM": BRAIN},
+                                    {"AGENT_KEY": "a" * 40, "AGENT_ALLOWED_FROM": BRAIN},
+                                    {"AGENT_KEY": "ab" * 20, "AGENT_ALLOWED_FROM": BRAIN},
+                                    {"AGENT_KEY": KEY, "AGENT_ALLOWED_FROM": "::ffff:0:0/96"},
+                                    {"AGENT_KEY": KEY, "AGENT_ALLOWED_FROM": "::ffff:192.168.0.10"},
+                                    {"AGENT_KEY": KEY, "AGENT_ALLOWED_FROM": "0.0.0.0"},
+                                    {"AGENT_KEY": KEY, "AGENT_ALLOWED_FROM": "::"},
+                                    {"AGENT_KEY": KEY, "AGENT_ALLOWED_FROM": "8.8.8.8"},
+                                    {"AGENT_KEY": KEY, "AGENT_ALLOWED_FROM": "10.0.0.0/8"},
+                                    {"AGENT_KEY": KEY, "AGENT_ALLOWED_FROM": "192.168.0.0/16"},
+                                    {"AGENT_KEY": KEY, "AGENT_ALLOWED_FROM": BRAIN, "TRUSTED_PROXIES": "192.168.0.0/24"},
+                                    {"AGENT_KEY": KEY, "AGENT_ALLOWED_FROM": BRAIN, "TRUSTED_PROXIES": "127.0.0.1,192.168.0.10"},
+                                    {"AGENT_KEY": KEY, "AGENT_ALLOWED_FROM": "127.0.0.1", "TRUSTED_PROXIES": "127.0.0.1"}])
 def test_settings_refuse_a_weak_or_open_key(monkeypatch, tmp_path, values):
     with pytest.raises(ConfigError):
         settings_with(monkeypatch, tmp_path, **values)
+
+
+def test_a_narrow_private_range_and_a_loopback_proxy_are_accepted(monkeypatch, tmp_path):
+    settings = settings_with(monkeypatch, tmp_path, AGENT_KEY=KEY, AGENT_ALLOWED_FROM="192.168.0.0/28,fd00::10",
+                             TRUSTED_PROXIES="127.0.0.1,::1")
+    assert settings.agent_allowed_from == ("192.168.0.0/28", "fd00::10")
+
+
+def test_a_peer_seen_as_an_ipv4_mapped_address_still_matches_its_ipv4_entry():
+    agent = AgentAccess(KEY, (BRAIN,), AGENT_ROUTES)
+    headers = {"Authorization": f"Bearer {KEY}"}
+    assert agent.claims(f"::ffff:{BRAIN}", headers)
+    assert not agent.claims(f"::ffff:{STRANGER}", headers)

@@ -35,6 +35,7 @@ class AgentAccess:
             address = ipaddress.ip_address(remote_address)
         except ValueError:
             return False
+        address = getattr(address, "ipv4_mapped", None) or address
         return any(address in network for network in self.networks)
 
     def claims(self, remote_address: str, headers) -> bool:

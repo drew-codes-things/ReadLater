@@ -8,6 +8,9 @@ SECURE_COOKIE_CHOICES = ("auto", "true", "false")
 ENV_FILE = Path(".env")
 LOOPBACK_HOSTS = ("127.0.0.1", "::1", "localhost")
 MIN_AGENT_KEY_LENGTH = 40
+MIN_AGENT_KEY_DISTINCT_CHARACTERS = 16
+MOST_AGENT_ADDRESSES = 256
+IPV4_MAPPED_NETWORK = ipaddress.ip_network("::ffff:0:0/96")
 DEFAULT_PORT = 8099
 DEFAULT_USER_HEADER = "X-Forwarded-User"
 
@@ -87,10 +90,38 @@ def _agent_key() -> str:
         return ""
     if len(value) < MIN_AGENT_KEY_LENGTH or not value.isascii() or not value.isprintable() or " " in value:
         raise ConfigError(f"AGENT_KEY must be at least {MIN_AGENT_KEY_LENGTH} plain ASCII characters without spaces")
+    if len(set(value)) < MIN_AGENT_KEY_DISTINCT_CHARACTERS:
+        raise ConfigError(f"AGENT_KEY must use at least {MIN_AGENT_KEY_DISTINCT_CHARACTERS} different characters; "
+                          "make one with python3 -c 'import secrets; print(secrets.token_hex(32))'")
     return value
 
 
-def _agent_allowed_from(agent_key: str) -> tuple[str, ...]:
+def _agent_network(entry: str):
+    try:
+        network = ipaddress.ip_network(entry, strict=True)
+    except ValueError as error:
+        raise ConfigError(f"AGENT_ALLOWED_FROM has {entry!r}, which is not an address or a network without host bits") from error
+    if network.version == 6 and network.overlaps(IPV4_MAPPED_NETWORK):
+        raise ConfigError(f"AGENT_ALLOWED_FROM has {entry!r}, which covers IPv4-mapped addresses; write the IPv4 address instead")
+    if network.network_address.is_unspecified or not (network.is_private or network.is_loopback):
+        raise ConfigError(f"AGENT_ALLOWED_FROM has {entry!r}, which is not a private or loopback address")
+    if network.num_addresses > MOST_AGENT_ADDRESSES:
+        raise ConfigError(f"AGENT_ALLOWED_FROM has {entry!r}, which is wider than {MOST_AGENT_ADDRESSES} addresses; "
+                          "name the one machine that may use the key")
+    return network
+
+
+def _check_proxies_cannot_borrow_the_key(trusted_proxies: tuple[str, ...], agent_networks) -> None:
+    for entry in trusted_proxies:
+        proxy = ipaddress.ip_network(entry, strict=False)
+        if not proxy.is_loopback:
+            raise ConfigError(f"TRUSTED_PROXIES has {entry!r} while AGENT_KEY is set: only loopback may be trusted for the user header, "
+                              "because anything else on the network could then act as the signed-in user")
+        if any(proxy.version == network.version and proxy.overlaps(network) for network in agent_networks):
+            raise ConfigError(f"TRUSTED_PROXIES {entry!r} covers an AGENT_ALLOWED_FROM address")
+
+
+def _agent_allowed_from(agent_key: str, trusted_proxies: tuple[str, ...]) -> tuple[str, ...]:
     entries = _list("AGENT_ALLOWED_FROM", "")
     if not agent_key and not entries:
         return ()
@@ -98,7 +129,8 @@ def _agent_allowed_from(agent_key: str) -> tuple[str, ...]:
         raise ConfigError("AGENT_ALLOWED_FROM does nothing without AGENT_KEY")
     if not entries:
         raise ConfigError("AGENT_KEY needs AGENT_ALLOWED_FROM: the address of the one machine that may use it")
-    _check_networks("AGENT_ALLOWED_FROM", entries)
+    networks = [_agent_network(entry) for entry in entries]
+    _check_proxies_cannot_borrow_the_key(trusted_proxies, networks)
     return entries
 
 
@@ -140,7 +172,7 @@ def load_settings() -> Settings:
         auth_mode=auth_mode,
         trusted_proxies=trusted_proxies,
         agent_key=agent_key,
-        agent_allowed_from=_agent_allowed_from(agent_key),
+        agent_allowed_from=_agent_allowed_from(agent_key, trusted_proxies),
         user_header=user_header,
         allowed_users=_list("ALLOWED_USERS", ""),
         local_user=_text("LOCAL_USER", "local") or "local",
