@@ -1,3 +1,5 @@
+import secrets
+
 import pytest
 
 from readlater.agent import AGENT_ROUTES, AgentAccess
@@ -144,3 +146,10 @@ def test_a_peer_seen_as_an_ipv4_mapped_address_still_matches_its_ipv4_entry():
     headers = {"Authorization": f"Bearer {KEY}"}
     assert agent.claims(f"::ffff:{BRAIN}", headers)
     assert not agent.claims(f"::ffff:{STRANGER}", headers)
+
+
+def test_every_key_the_docs_recommend_is_accepted(monkeypatch, tmp_path):
+    for make in (lambda: secrets.token_urlsafe(32), lambda: secrets.token_hex(32)):
+        for _ in range(2000):
+            key = make()
+            assert settings_with(monkeypatch, tmp_path, AGENT_KEY=key, AGENT_ALLOWED_FROM=BRAIN).agent_key == key

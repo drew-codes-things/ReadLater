@@ -8,7 +8,7 @@ SECURE_COOKIE_CHOICES = ("auto", "true", "false")
 ENV_FILE = Path(".env")
 LOOPBACK_HOSTS = ("127.0.0.1", "::1", "localhost")
 MIN_AGENT_KEY_LENGTH = 40
-MIN_AGENT_KEY_DISTINCT_CHARACTERS = 16
+MIN_AGENT_KEY_DISTINCT_CHARACTERS = 12
 MOST_AGENT_ADDRESSES = 256
 IPV4_MAPPED_NETWORK = ipaddress.ip_network("::ffff:0:0/96")
 DEFAULT_PORT = 8099
@@ -92,7 +92,7 @@ def _agent_key() -> str:
         raise ConfigError(f"AGENT_KEY must be at least {MIN_AGENT_KEY_LENGTH} plain ASCII characters without spaces")
     if len(set(value)) < MIN_AGENT_KEY_DISTINCT_CHARACTERS:
         raise ConfigError(f"AGENT_KEY must use at least {MIN_AGENT_KEY_DISTINCT_CHARACTERS} different characters; "
-                          "make one with python3 -c 'import secrets; print(secrets.token_hex(32))'")
+                          "make one with python3 -c 'import secrets; print(secrets.token_urlsafe(32))'")
     return value
 
 
