@@ -8,9 +8,10 @@ from flask import Flask, Response, abort, g, jsonify, redirect, request, send_fr
 from werkzeug.exceptions import HTTPException
 
 from . import __version__
+from .agent import AGENT_USER, AgentAccess
 from .auth import csrf_matches, csrf_token
 from .images import RASTER_IMAGE_TYPES, ImageSigner
-from .library import LARGEST_DATABASE_INTEGER, LibraryError
+from .library import LARGEST_DATABASE_INTEGER, LibraryError, headline
 from .netguard import BlockedAddressError, FetchError, UnsafeUrlError
 from .sanitize import clean_article_html
 from .signin import SIGN_IN_PATHS, PasswordAuth, add_sign_in_pages
@@ -106,7 +107,9 @@ def _attachment(body, mimetype: str, filename: str) -> Response:
     return response
 
 
-def create_app(library, saver, link_checker, auth, secret: bytes, image_fetcher=None) -> Flask:
+def create_app(library, saver, link_checker, auth, secret: bytes, image_fetcher=None,
+               agent: AgentAccess | None = None) -> Flask:
+    agent = agent or AgentAccess.off()
     app = Flask(__name__, static_folder=None)
     app.config["MAX_CONTENT_LENGTH"] = MAX_REQUEST_BYTES
     has_own_sign_in = isinstance(auth, PasswordAuth)
@@ -120,10 +123,21 @@ def create_app(library, saver, link_checker, auth, secret: bytes, image_fetcher=
         if any(isinstance(value, int) and value > LARGEST_DATABASE_INTEGER for value in (values or {}).values()):
             abort(404)
 
+    def admit_agent():
+        if not agent.accepts_key(request.headers):
+            return _error("that key is not accepted", 401)
+        rule = request.url_rule.rule if request.url_rule else ""
+        if not agent.allows(request.method, rule):
+            return _error("that key cannot use this route", 403)
+        g.user = AGENT_USER
+        return None
+
     @app.before_request
     def identify_and_guard_writes():
         if request.path in PUBLIC_PATHS:
             return None
+        if agent.claims(request.remote_addr or "", request.headers):
+            return admit_agent()
         if not auth.accepts_host(request.host):
             return _error(WRONG_HOST_TEXT, MISDIRECTED_REQUEST)
         if has_own_sign_in and request.path in SIGN_IN_PATHS:
@@ -295,6 +309,12 @@ def create_app(library, saver, link_checker, auth, secret: bytes, image_fetcher=
             raise LibraryError(f"q must be between 1 and {MAX_QUERY_LENGTH} characters")
         limit = _int_arg("limit", DEFAULT_API_LIMIT, 1, MAX_API_LIMIT)
         return jsonify({"query": query, "items": library.search_headlines(query, limit)})
+
+    @app.post("/api/v1/items")
+    def api_save():
+        data = _body()
+        item = saver.save(data.get("url"), title=data.get("title") or "", tags=data.get("tags", []))
+        return jsonify({"item": headline(item)}), 201
 
     @app.get("/img")
     def image_proxy():

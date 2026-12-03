@@ -3,6 +3,7 @@ import sys
 
 from waitress import serve
 
+from .agent import AGENT_ROUTES, AgentAccess
 from .auth import LocalAuth, ProxyAuth, SecretKeyError, load_or_create_secret
 from .config import ConfigError, Settings, load_settings
 from .db import Database
@@ -52,7 +53,8 @@ def main() -> int:
     auth = build_auth(settings, secret)
     if isinstance(auth, PasswordAuth) and auth.needs_setup():
         auth.setup_code()
-    app = create_app(library, saver, LinkChecker(saver), auth, secret, image_fetcher=image_fetcher)
+    agent = AgentAccess(settings.agent_key, settings.agent_allowed_from, AGENT_ROUTES)
+    app = create_app(library, saver, LinkChecker(saver), auth, secret, image_fetcher=image_fetcher, agent=agent)
     log.info("Read Later on http://%s:%d, data in %s, sign-in %s",
              settings.bind_host, settings.port, settings.data_dir, settings.auth_mode)
     serve(app, host=settings.bind_host, port=settings.port, threads=WAITRESS_THREADS, **waitress_options(settings))

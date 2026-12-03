@@ -87,7 +87,7 @@ def test_a_configured_secret_shorter_than_32_bytes_is_refused(tmp_path, configur
 
 def settings_with(monkeypatch, tmp_path, **values):
     monkeypatch.chdir(tmp_path)
-    for name in ("AUTH_MODE", "BIND_HOST", "PORT", "TRUSTED_PROXIES", "USER_HEADER", "ALLOWED_USERS", "DATA_DIR", "SECRET_KEY", "LOCAL_USER"):
+    for name in ("AUTH_MODE", "BIND_HOST", "PORT", "TRUSTED_PROXIES", "USER_HEADER", "ALLOWED_USERS", "DATA_DIR", "SECRET_KEY", "LOCAL_USER", "AGENT_KEY", "AGENT_ALLOWED_FROM"):
         monkeypatch.delenv(name, raising=False)
     for name, value in values.items():
         monkeypatch.setenv(name, value)

@@ -7,6 +7,7 @@ AUTH_MODES = ("builtin", "proxy", "local")
 SECURE_COOKIE_CHOICES = ("auto", "true", "false")
 ENV_FILE = Path(".env")
 LOOPBACK_HOSTS = ("127.0.0.1", "::1", "localhost")
+MIN_AGENT_KEY_LENGTH = 40
 DEFAULT_PORT = 8099
 DEFAULT_USER_HEADER = "X-Forwarded-User"
 
@@ -27,6 +28,8 @@ class Settings:
     local_user: str = "local"
     secret_key: str = ""
     secure_cookies: str = "auto"
+    agent_key: str = ""
+    agent_allowed_from: tuple[str, ...] = ()
     allowed_hosts: tuple[str, ...] = ()
 
     @property
@@ -78,6 +81,27 @@ def _has_host_bits(entry: str) -> bool:
     return False
 
 
+def _agent_key() -> str:
+    value = _text("AGENT_KEY", "")
+    if not value:
+        return ""
+    if len(value) < MIN_AGENT_KEY_LENGTH or not value.isascii() or not value.isprintable() or " " in value:
+        raise ConfigError(f"AGENT_KEY must be at least {MIN_AGENT_KEY_LENGTH} plain ASCII characters without spaces")
+    return value
+
+
+def _agent_allowed_from(agent_key: str) -> tuple[str, ...]:
+    entries = _list("AGENT_ALLOWED_FROM", "")
+    if not agent_key and not entries:
+        return ()
+    if not agent_key:
+        raise ConfigError("AGENT_ALLOWED_FROM does nothing without AGENT_KEY")
+    if not entries:
+        raise ConfigError("AGENT_KEY needs AGENT_ALLOWED_FROM: the address of the one machine that may use it")
+    _check_networks("AGENT_ALLOWED_FROM", entries)
+    return entries
+
+
 def read_env_file(path: Path = ENV_FILE) -> None:
     if not path.is_file():
         return
@@ -108,12 +132,15 @@ def load_settings() -> Settings:
     user_header = _text("USER_HEADER", DEFAULT_USER_HEADER)
     if not user_header:
         raise ConfigError("USER_HEADER cannot be empty")
+    agent_key = _agent_key()
     return Settings(
         data_dir=Path(_text("DATA_DIR", "./data")).resolve(),
         bind_host=bind_host,
         port=_number("PORT", DEFAULT_PORT, 1, 65535),
         auth_mode=auth_mode,
         trusted_proxies=trusted_proxies,
+        agent_key=agent_key,
+        agent_allowed_from=_agent_allowed_from(agent_key),
         user_header=user_header,
         allowed_users=_list("ALLOWED_USERS", ""),
         local_user=_text("LOCAL_USER", "local") or "local",
