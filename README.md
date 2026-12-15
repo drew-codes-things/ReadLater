@@ -181,7 +181,7 @@ A program on another machine, such as an assistant, can use `GET /api/v1/unread`
 - Writes with the key skip the CSRF token and `Origin` check on those routes only. The user header is not used and the key is not a sign-in: it does not open the pages.
 - The app has to be reachable by that machine: set `BIND_HOST=0.0.0.0` (never `::`, and never one LAN address). Caddy keeps proxying to `127.0.0.1` and `TRUSTED_PROXIES` stays `127.0.0.1,::1`. **Never put a LAN address or range in `TRUSTED_PROXIES`**: anything listed there can send the user header and act as the signed-in user, so the app refuses to start with `AGENT_KEY` set and a non-loopback `TRUSTED_PROXIES`. Keep the port closed to everything except the one machine in `AGENT_ALLOWED_FROM` with the firewall. `AGENT_ALLOWED_FROM` takes single private addresses or private ranges of at most 256 addresses, never IPv4-mapped (`::ffff:...`), unspecified or public ones. `BIND_HOST=::` would make every IPv4 peer look IPv4-mapped, so the address check would stop matching.
 - The key travels in clear text over plain `http` on the server's internal network, so it is only as safe as that network: the firewall rule plus the address check are what protect it. Do not use this across the internet.
-- Example: `AGENT_KEY=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')` and `AGENT_ALLOWED_FROM=192.168.1.17`; then `curl -H "Authorization: Bearer $AGENT_KEY" http://<app address>:8099/...`.
+- Example: `AGENT_KEY=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')` and `AGENT_ALLOWED_FROM=192.0.2.17`; then `curl -H "Authorization: Bearer $AGENT_KEY" http://<app address>:8099/...`.
 
 ## Saving links
 
