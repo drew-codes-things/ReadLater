@@ -54,3 +54,21 @@ def test_a_json_import_with_half_an_emoji_is_400_and_imports_nothing(owner, libr
     assert reply.status_code == 400
     assert EXPECTED in reply.get_json()["error"]
     assert library.counts()["all"] == 0
+
+
+@pytest.mark.parametrize("depth", [500, 900, 3000])
+def test_a_deeply_nested_body_is_a_400_never_a_500(owner, server, depth):
+    item = saved(owner, server)
+    nested = "[" * depth + "]" * depth
+    reply = owner.patch(f"/api/items/{item['id']}", data='{"tags": ' + nested + "}", content_type="application/json")
+    assert reply.status_code == 400
+    assert reply.get_json()["error"]
+
+
+def test_a_lone_surrogate_deep_inside_the_body_is_still_refused(owner, server):
+    from readlater.library import LibraryError, refuse_lone_surrogates
+    value = [HALF_EMOJI]
+    for _ in range(400):
+        value = [value]
+    with pytest.raises(LibraryError):
+        refuse_lone_surrogates({"tags": value}, "the request")
