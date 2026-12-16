@@ -136,20 +136,27 @@ def _published_at(values: dict, root) -> float | None:
     return None
 
 
+def _safe_split(url: str):
+    try:
+        return urlsplit(url)
+    except ValueError:
+        return urlsplit("")
+
+
 def _author(values: dict) -> str:
     author = _first(values, AUTHOR_KEYS)
-    if urlsplit(author).scheme in ("http", "https"):
+    if _safe_split(author).scheme in ("http", "https"):
         return ""
     return _tidy(author, MAX_AUTHOR_LENGTH)
 
 
 def host_name(url: str) -> str:
-    host = urlsplit(url).hostname or ""
+    host = _safe_split(url).hostname or ""
     return host.removeprefix("www.")
 
 
 def address_title(url: str) -> str:
-    parts = urlsplit(url)
+    parts = _safe_split(url)
     return _tidy(host_name(url) + parts.path.rstrip("/"), MAX_TITLE_LENGTH)
 
 

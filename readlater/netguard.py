@@ -116,7 +116,10 @@ def check_url(url) -> SplitResult:
         raise UnsafeUrlError(f"the address is longer than {MAX_URL_LENGTH} characters")
     if _has_unsafe_characters(url):
         raise UnsafeUrlError("the address has spaces or control characters in it")
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+    except ValueError as error:
+        raise UnsafeUrlError("the address is not written correctly (check the brackets)") from error
     if parts.scheme.lower() not in ALLOWED_SCHEMES:
         raise UnsafeUrlError("only http:// and https:// addresses can be fetched")
     if parts.username is not None or parts.password is not None:
@@ -377,7 +380,10 @@ class SafeFetcher:
         location = response.getheader("Location")
         if not location:
             raise FetchError(f"the server answered {response.status} without saying where to go")
-        return urljoin(current, location.strip())
+        try:
+            return urljoin(current, location.strip())
+        except ValueError as error:
+            raise UnsafeUrlError("the site redirected to an address that is not written correctly") from error
 
     def _finish(self, url: str, response, live_socket, limit: int, deadline: float) -> FetchResult:
         headers = {name.lower(): value for name, value in response.getheaders()}
