@@ -18,6 +18,7 @@ from .library import (
     clean_tags,
     collection_name,
     iso,
+    refuse_lone_surrogates,
     tidy_text,
 )
 from .netguard import UnsafeUrlError, check_url
@@ -321,5 +322,6 @@ def import_any(library, body: bytes) -> dict:
             payload = json.loads(text)
         except (ValueError, RecursionError) as error:
             raise LibraryError(f"the JSON file could not be read: {error}") from error
+        refuse_lone_surrogates(payload, "the file")
         return import_json(library, payload)
     return import_bookmarks_html(library, text)

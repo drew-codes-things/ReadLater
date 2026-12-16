@@ -11,7 +11,7 @@ from . import __version__
 from .agent import AGENT_USER, AgentAccess
 from .auth import csrf_matches, csrf_token
 from .images import RASTER_IMAGE_TYPES, ImageSigner
-from .library import LARGEST_DATABASE_INTEGER, LibraryError, headline
+from .library import LARGEST_DATABASE_INTEGER, LibraryError, headline, refuse_lone_surrogates
 from .netguard import BlockedAddressError, FetchError, UnsafeUrlError
 from .sanitize import clean_article_html
 from .signin import SIGN_IN_PATHS, PasswordAuth, add_sign_in_pages
@@ -75,6 +75,7 @@ def _body() -> dict:
         raise LibraryError(NESTED_TOO_DEEPLY_TEXT) from error
     if not isinstance(data, dict):
         raise LibraryError("send a JSON object")
+    refuse_lone_surrogates(data, "the request")
     return data
 
 

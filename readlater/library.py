@@ -54,6 +54,21 @@ class LibraryError(ValueError):
         self.item_id = item_id
 
 
+def refuse_lone_surrogates(value, name: str) -> None:
+    if isinstance(value, str):
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError as error:
+            raise LibraryError(f"{name} holds a character that is not valid text (a lone UTF-16 surrogate)") from error
+    elif isinstance(value, dict):
+        for key, inner in value.items():
+            refuse_lone_surrogates(key, name)
+            refuse_lone_surrogates(inner, key if isinstance(key, str) else name)
+    elif isinstance(value, list):
+        for inner in value:
+            refuse_lone_surrogates(inner, name)
+
+
 def iso(timestamp):
     if showable_timestamp(timestamp) is None:
         return None
